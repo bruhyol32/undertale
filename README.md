@@ -1,4 +1,4 @@
-[A mobile port of Undertale, yep.](https://bruhyol32.github.io/undertale/)
+[A mobile port of Undertale.](https://bruhyol32.github.io/undertale/)
 
 Port by: BREADBB
 
