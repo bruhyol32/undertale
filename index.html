@@ -431,19 +431,58 @@
           console.error('Failed to merge files:', error)
         })
     </script>
-  <style>
-  .touch-pad { position: fixed; bottom: 20px; z-index: 99999; user-select: none; -webkit-user-select: none; touch-action: none; }
-  #dpad { left: 20px; display: grid; grid-template-columns: repeat(3, 55px); grid-template-rows: repeat(3, 55px); gap: 5px; }
-  #actions { right: 20px; display: flex; gap: 15px; align-items: flex-end; }
-  .t-btn { background: rgba(255, 255, 255, 0.25); border: 2px solid rgba(255, 255, 255, 0.6); color: #fff; font-family: monospace; font-size: 20px; font-weight: bold; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
+  
+<style>
+  .touch-pad { position: fixed; bottom: 25px; z-index: 99999; user-select: none; -webkit-user-select: none; touch-action: none; }
+
+  /* Virtuelles Thumbpad (Joystick) */
+  #thumbpad-base {
+    left: 25px;
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.15);
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #thumbpad-stick {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+    border: 2px solid rgba(255, 255, 255, 0.8);
+    pointer-events: none;
+    transition: transform 0.05s ease-out;
+  }
+  #thumbpad-stick.active {
+    background: rgba(255, 255, 0, 0.65);
+    border-color: #ff0;
+    transition: none;
+  }
+
+  /* Action-Buttons (Z, X, C) */
+  #actions { right: 25px; display: flex; gap: 15px; align-items: flex-end; }
+  .t-btn {
+    width: 65px;
+    height: 65px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.25);
+    border: 2px solid rgba(255, 255, 255, 0.6);
+    color: #fff;
+    font-family: monospace;
+    font-size: 20px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
   .t-btn.active { background: rgba(255, 255, 0, 0.5); border-color: #ff0; }
-  #actions .t-btn { width: 65px; height: 65px; border-radius: 50%; }
 </style>
 
-<div id="dpad" class="touch-pad">
-  <div></div><div class="t-btn" data-key="ArrowUp" data-code="38">▲</div><div></div>
-  <div class="t-btn" data-key="ArrowLeft" data-code="37">◀</div><div></div><div class="t-btn" data-key="ArrowRight" data-code="39">▶</div>
-  <div></div><div class="t-btn" data-key="ArrowDown" data-code="40">▼</div><div></div>
+<div id="thumbpad-base" class="touch-pad">
+  <div id="thumbpad-stick"></div>
 </div>
 
 <div id="actions" class="touch-pad">
@@ -453,6 +492,8 @@
 </div>
 
 <script>
+  const activeKeys = new Set();
+
   function sendGameKey(type, key, keyCode) {
     const canvas = document.querySelector('canvas');
     if (canvas) canvas.focus();
@@ -469,11 +510,100 @@
     window.dispatchEvent(ev);
   }
 
+  function setKeyState(key, code, isPressed, el) {
+    if (isPressed && !activeKeys.has(key)) {
+      activeKeys.add(key);
+      if (el) el.classList.add('active');
+      sendGameKey('keydown', key, code);
+    } else if (!isPressed && activeKeys.has(key)) {
+      activeKeys.delete(key);
+      if (el) el.classList.remove('active');
+      sendGameKey('keyup', key, code);
+    }
+  }
+
+  // Thumbpad-Steuerung
+  const base = document.getElementById('thumbpad-base');
+  const stick = document.getElementById('thumbpad-stick');
+  const maxDist = 45; // maximaler Bewegungsradius des Sticks in Pixeln
+  const deadzone = 15; // Ruhezone in der Mitte
+  let touchId = null;
+
+  function updateThumbpad(clientX, clientY) {
+    const rect = base.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+
+    let dx = clientX - centerX;
+    let dy = clientY - centerY;
+    const dist = Math.hypot(dx, dy);
+
+    // Stick im Kreis halten
+    if (dist > maxDist) {
+      dx = (dx / dist) * maxDist;
+      dy = (dy / dist) * maxDist;
+    }
+
+    stick.style.transform = `translate(${dx}px, ${dy}px)`;
+
+    // Pfeiltasten je nach Ausschlag auslösen
+    setKeyState('ArrowLeft',  37, dx < -deadzone);
+    setKeyState('ArrowRight', 39, dx > deadzone);
+    setKeyState('ArrowUp',    38, dy < -deadzone);
+    setKeyState('ArrowDown',  40, dy > deadzone);
+  }
+
+  function resetThumbpad() {
+    touchId = null;
+    stick.classList.remove('active');
+    stick.style.transform = 'translate(0px, 0px)';
+    setKeyState('ArrowLeft',  37, false);
+    setKeyState('ArrowRight', 39, false);
+    setKeyState('ArrowUp',    38, false);
+    setKeyState('ArrowDown',  40, false);
+  }
+
+  base.addEventListener('touchstart', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (touchId === null) {
+      const t = e.changedTouches[0];
+      touchId = t.identifier;
+      stick.classList.add('active');
+      updateThumbpad(t.clientX, t.clientY);
+    }
+  }, { passive: false });
+
+  base.addEventListener('touchmove', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === touchId) {
+        updateThumbpad(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+        break;
+      }
+    }
+  }, { passive: false });
+
+  base.addEventListener('touchend', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === touchId) {
+        resetThumbpad();
+        break;
+      }
+    }
+  }, { passive: false });
+
+  base.addEventListener('touchcancel', resetThumbpad);
+
+  // Action-Buttons (Z, X, C) mit Multi-Touch
   document.querySelectorAll('.t-btn').forEach(btn => {
     const key = btn.dataset.key;
     const code = parseInt(btn.dataset.code, 10);
-    const press = (e) => { e.preventDefault(); e.stopPropagation(); btn.classList.add('active'); sendGameKey('keydown', key, code); };
-    const release = (e) => { e.preventDefault(); e.stopPropagation(); btn.classList.remove('active'); sendGameKey('keyup', key, code); };
+    const press = (e) => { e.preventDefault(); e.stopPropagation(); setKeyState(key, code, true, btn); };
+    const release = (e) => { e.preventDefault(); e.stopPropagation(); setKeyState(key, code, false, btn); };
     btn.addEventListener('touchstart', press, { passive: false });
     btn.addEventListener('touchend', release, { passive: false });
     btn.addEventListener('touchcancel', release, { passive: false });
@@ -482,6 +612,5 @@
     btn.addEventListener('mouseleave', release);
   });
 </script>
-
 
 </body></html>
