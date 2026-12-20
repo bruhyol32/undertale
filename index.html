@@ -1,15 +1,90 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tim stinkt</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Playing Undertale</title>
   <style>
-    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; touch-action: none; }
     iframe { width: 100vw; height: 100vh; border: none; display: block; }
+    
+    /* Touch-Buttons Design */
+    .controls { position: fixed; bottom: 20px; width: 100%; display: flex; justify-content: space-between; padding: 0 20px; box-sizing: border-box; pointer-events: none; z-index: 10; }
+    .dpad, .actions { display: grid; gap: 8px; pointer-events: auto; }
+    .dpad { grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(2, 50px); }
+    .actions { grid-template-columns: repeat(3, 50px); align-items: end; }
+    
+    button {
+      background: rgba(255, 255, 255, 0.25);
+      border: 2px solid rgba(255, 255, 255, 0.5);
+      color: white;
+      font-weight: bold;
+      font-size: 16px;
+      border-radius: 10px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    button:active { background: rgba(255, 255, 255, 0.6); }
+    .up { grid-column: 2; grid-row: 1; }
+    .left { grid-column: 1; grid-row: 2; }
+    .down { grid-column: 2; grid-row: 2; }
+    .right { grid-column: 3; grid-row: 2; }
   </style>
 </head>
 <body>
-  <iframe src="https://d1yh00vn2fvto7.cloudfront.net/games/game_f23f_aa7b2677e4e1c8/index.html" title="Houvik hat Mundgeruch" allowfullscreen></iframe>
+
+  <iframe id="gameFrame" src="https://cloudfront.net" allowfullscreen></iframe>
+
+  <div class="controls">
+    <div class="dpad">
+      <button class="up" data-key="ArrowUp" data-code="38">▲</button>
+      <button class="left" data-key="ArrowLeft" data-code="37">◀</button>
+      <button class="down" data-key="ArrowDown" data-code="40">▼</button>
+      <button class="right" data-key="ArrowRight" data-code="39">▶</button>
+    </div>
+    <div class="actions">
+      <button data-key="c" data-code="67">C</button>
+      <button data-key="x" data-code="88">X</button>
+      <button data-key="z" data-code="90">Z</button>
+    </div>
+  </div>
+
+  <script>
+    const iframe = document.getElementById('gameFrame');
+
+    function sendKey(type, key, keyCode) {
+      const event = new KeyboardEvent(type, {
+        key: key,
+        code: key,
+        keyCode: keyCode,
+        which: keyCode,
+        bubbles: true
+      });
+      // Versucht, den Tastendruck an das Fenster und das iframe zu senden
+      window.dispatchEvent(event);
+      try {
+        iframe.contentWindow.document.dispatchEvent(event);
+      } catch (e) {
+        // Wird vom Browser blockiert, wenn Cross-Origin aktiv ist
+      }
+    }
+
+    document.querySelectorAll('button').forEach(btn => {
+      const key = btn.dataset.key;
+      const code = parseInt(btn.dataset.code);
+
+      btn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        iframe.focus();
+        sendKey('keydown', key, code);
+      });
+
+      btn.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        sendKey('keyup', key, code);
+      });
+    });
+  </script>
+
 </body>
 </html>
