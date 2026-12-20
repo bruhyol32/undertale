@@ -433,7 +433,9 @@
     </script>
   
 <style>
-  .touch-pad { position: fixed; bottom: 25px; z-index: 99999; user-select: none; -webkit-user-select: none; touch-action: none; }
+  html:fullscreen, body:fullscreen { width: 100%; height: 100%; background: #000; }
+  html:-webkit-full-screen, body:-webkit-full-screen { width: 100%; height: 100%; background: #000; }
+  .touch-pad { position: fixed; bottom: 25px; z-index: 2147483647; user-select: none; -webkit-user-select: none; touch-action: none; }
 
   /* Virtuelles Thumbpad (Joystick) */
   #thumbpad-base {
@@ -462,8 +464,9 @@
     transition: none;
   }
 
-  /* Action-Buttons (Z, X, C) */
+  /* Action-Buttons (Z, X, C + F4 über Z) */
   #actions { right: 25px; display: flex; gap: 15px; align-items: flex-end; }
+  .z-col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .t-btn {
     width: 65px;
     height: 65px;
@@ -478,6 +481,11 @@
     align-items: center;
     justify-content: center;
   }
+  .t-btn.small {
+    width: 44px;
+    height: 44px;
+    font-size: 14px;
+  }
   .t-btn.active { background: rgba(255, 255, 0, 0.5); border-color: #ff0; }
 </style>
 
@@ -488,18 +496,46 @@
 <div id="actions" class="touch-pad">
   <div class="t-btn" data-key="c" data-code="67">C</div>
   <div class="t-btn" data-key="x" data-code="88">X</div>
-  <div class="t-btn" data-key="z" data-code="90">Z</div>
+  <div class="z-col">
+    <div class="t-btn small" data-key="F4" data-code="115">F4</div>
+    <div class="t-btn" data-key="z" data-code="90">Z</div>
+  </div>
 </div>
 
 <script>
+  // Leitet Canvas-Fullscreen auf die gesamte Seite um, damit Touch-Buttons sichtbar bleiben
+  const origReqFs = Element.prototype.requestFullscreen || Element.prototype.webkitRequestFullscreen;
+  if (origReqFs) {
+    Element.prototype.requestFullscreen = function(...args) {
+      return origReqFs.apply(document.documentElement, args);
+    };
+    if (Element.prototype.webkitRequestFullscreen) {
+      Element.prototype.webkitRequestFullscreen = function(...args) {
+        return origReqFs.apply(document.documentElement, args);
+      };
+    }
+  }
+
+  function toggleFullPageFullscreen() {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl) {
+      const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+      if (req) req.call(document.documentElement).catch(() => {});
+    } else {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document).catch(() => {});
+    }
+  }
+
   const activeKeys = new Set();
 
   function sendGameKey(type, key, keyCode) {
     const canvas = document.querySelector('canvas');
     if (canvas) canvas.focus();
+    const isSpecial = key.startsWith('Arrow') || /^F\d+$/.test(key);
     const ev = new KeyboardEvent(type, {
       key: key,
-      code: key.startsWith('Arrow') ? key : 'Key' + key.toUpperCase(),
+      code: isSpecial ? key : 'Key' + key.toUpperCase(),
       keyCode: keyCode,
       which: keyCode,
       bubbles: true,
@@ -514,6 +550,7 @@
     if (isPressed && !activeKeys.has(key)) {
       activeKeys.add(key);
       if (el) el.classList.add('active');
+      if (key === 'F4') toggleFullPageFullscreen();
       sendGameKey('keydown', key, code);
     } else if (!isPressed && activeKeys.has(key)) {
       activeKeys.delete(key);
@@ -525,8 +562,8 @@
   // Thumbpad-Steuerung
   const base = document.getElementById('thumbpad-base');
   const stick = document.getElementById('thumbpad-stick');
-  const maxDist = 45; // maximaler Bewegungsradius des Sticks in Pixeln
-  const deadzone = 15; // Ruhezone in der Mitte
+  const maxDist = 45;
+  const deadzone = 15;
   let touchId = null;
 
   function updateThumbpad(clientX, clientY) {
@@ -538,7 +575,6 @@
     let dy = clientY - centerY;
     const dist = Math.hypot(dx, dy);
 
-    // Stick im Kreis halten
     if (dist > maxDist) {
       dx = (dx / dist) * maxDist;
       dy = (dy / dist) * maxDist;
@@ -546,7 +582,6 @@
 
     stick.style.transform = `translate(${dx}px, ${dy}px)`;
 
-    // Pfeiltasten je nach Ausschlag auslösen
     setKeyState('ArrowLeft',  37, dx < -deadzone);
     setKeyState('ArrowRight', 39, dx > deadzone);
     setKeyState('ArrowUp',    38, dy < -deadzone);
@@ -598,7 +633,7 @@
 
   base.addEventListener('touchcancel', resetThumbpad);
 
-  // Action-Buttons (Z, X, C) mit Multi-Touch
+  // Action-Buttons (Z, X, C, F4)
   document.querySelectorAll('.t-btn').forEach(btn => {
     const key = btn.dataset.key;
     const code = parseInt(btn.dataset.code, 10);
